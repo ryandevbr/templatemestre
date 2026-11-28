@@ -29,7 +29,9 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { BatchImportDialog } from "@/components/batch-import-dialog";
 import { BulkPromoPanel } from "@/components/admin/BulkPromoPanel";
+import { CatalogPdfModal } from "@/components/admin/CatalogPdfModal";
 import { StoryCardModal } from "@/components/admin/StoryCardModal";
+import { isProductSoldOut, toggleProductSoldOut } from "@/utils/productStatus";
 import { normalizeImageFile } from "@/lib/normalize-image";
 import { useStore } from "@/services/storeService";
 import {
@@ -130,7 +132,9 @@ export function AdminPanel() {
   } | null>(null);
   const [profile, setProfile] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
+  const [catalogPdfOpen, setCatalogPdfOpen] = useState(false);
   const [storyProduct, setStoryProduct] = useState<Product | null>(null);
+  const [togglingSoldOutId, setTogglingSoldOutId] = useState<string | null>(null);
   const [sizeInfo, setSizeInfo] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -272,6 +276,24 @@ export function AdminPanel() {
       await toggleProductField(p, key);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao atualizar produto.");
+    }
+  };
+
+  const handleToggleSoldOut = async (p: Product) => {
+    if (togglingSoldOutId) return;
+    setTogglingSoldOutId(p.id);
+    try {
+      const { nextSoldOut } = await toggleProductSoldOut(p);
+      await refresh();
+      toast.success(
+        nextSoldOut
+          ? `"${p.name}" marcado como esgotado.`
+          : `"${p.name}" reposto em estoque!`,
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erro ao alternar status de esgotado.");
+    } finally {
+      setTogglingSoldOutId(null);
     }
   };
 
@@ -739,7 +761,16 @@ export function AdminPanel() {
                   onChange={(e) => setQuery(e.target.value)}
                 />
               </div>
-              <div className="flex gap-2 shrink-0">
+              <div className="flex flex-wrap gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-12 flex-1 sm:flex-initial gap-1.5"
+                  disabled={data.products.length === 0}
+                  onClick={() => setCatalogPdfOpen(true)}
+                >
+                  <span>📄 Gerar Catálogo PDF</span>
+                </Button>
                 <Button
                   type="button"
                   variant="secondary"
@@ -835,6 +866,7 @@ export function AdminPanel() {
             <div className={`mt-6 ${selectedProductIds.length > 0 ? "pb-28" : ""}`}>
               {list.map((p) => {
                 const isSelected = selectedIdSet.has(p.id);
+                const soldOut = isProductSoldOut(p);
                 return (
                   <div
                     className={`admin-table rounded-lg px-3 transition-colors ${
@@ -848,8 +880,15 @@ export function AdminPanel() {
                       <img
                         src={p.image_url}
                         alt={p.name}
-                        className="w-full aspect-square object-cover rounded"
+                        className={`w-full aspect-square object-cover rounded ${
+                          soldOut ? "opacity-75 grayscale-[25%]" : ""
+                        }`}
                       />
+                      {soldOut && (
+                        <span className="absolute bottom-1 left-1 right-1 text-center rounded bg-foreground/90 text-background px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider">
+                          ESGOTADO
+                        </span>
+                      )}
                       <label
                         onClick={(e) => e.stopPropagation()}
                         title={`Selecionar ${p.name}`}
@@ -899,6 +938,18 @@ export function AdminPanel() {
                       )}
                     </div>
                     <div className="flex gap-2 flex-wrap items-center">
+                      <Button
+                        type="button"
+                        variant={soldOut ? "default" : "outline"}
+                        size="sm"
+                        title={soldOut ? "Repor produto em estoque" : "Marcar produto como esgotado"}
+                        aria-label={soldOut ? `Repor ${p.name}` : `Marcar ${p.name} como esgotado`}
+                        disabled={togglingSoldOutId === p.id || isBulkProcessing}
+                        className="h-9 px-2.5 text-xs font-medium"
+                        onClick={() => void handleToggleSoldOut(p)}
+                      >
+                        {soldOut ? "✅ Repor" : "🚫 Esgotado"}
+                      </Button>
                       <Button
                         type="button"
                         variant="secondary"
@@ -2479,6 +2530,17 @@ export function AdminPanel() {
         }
         logoUrl="/logo.png"
         onClose={() => setStoryProduct(null)}
+      />
+      <CatalogPdfModal
+        open={catalogPdfOpen}
+        products={data.products}
+        categories={filterCategories}
+        storeName={STORE_CONFIG.name}
+        storeUrl={
+          typeof window !== "undefined" ? window.location.host : `${STORE_CONFIG.slug}.vercel.app`
+        }
+        logoUrl="/logo.png"
+        onClose={() => setCatalogPdfOpen(false)}
       />
     </main>
   );

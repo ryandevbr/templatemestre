@@ -37,6 +37,7 @@ import {
   isFootwearNiche,
 } from "@/config/store.config";
 import { useStore } from "@/services/storeService";
+import { cleanProductDescription, isProductSoldOut } from "@/utils/productStatus";
 import {
   mergeOptionValues,
   optionLookupKey,
@@ -228,7 +229,7 @@ export function Storefront() {
   }
 
   function add(p: Product, explicitSize?: string) {
-    if (!p.in_stock) return;
+    if (!p.in_stock || isProductSoldOut(p)) return;
     const chosenSize = (explicitSize ?? getActiveSize(p)).trim();
     if (p.sizes.length > 0 && !chosenSize) {
       toast.error("Selecione um tamanho antes de adicionar à sacola.");
@@ -659,6 +660,8 @@ export function Storefront() {
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-10">
             {visibleProducts.map((p) => {
               const activeSize = getActiveSize(p);
+              const soldOut = isProductSoldOut(p);
+              const unavailable = soldOut || !p.in_stock;
               return (
                 <article key={p.id} className="flex flex-col">
                   <div className="product-image">
@@ -673,19 +676,25 @@ export function Storefront() {
                         alt={`${p.name} — ${p.material}`}
                         loading="lazy"
                         decoding="async"
+                        className={soldOut ? "opacity-75 grayscale-[25%]" : undefined}
                       />
                     </Button>
                     <div className="absolute top-3 left-3 flex flex-col gap-2 pointer-events-none">
-                      {p.is_on_sale ? (
+                      {soldOut && (
+                        <span className="bg-foreground/90 text-background px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider rounded-xs shadow-xs">
+                          ESGOTADO
+                        </span>
+                      )}
+                      {!soldOut && p.is_on_sale ? (
                         <span className="bg-primary text-primary-foreground px-2 py-1 text-[9px] uppercase tracking-wide">
                           {p.sale_label || `${((1 - p.sale_price / p.price) * 100).toFixed(0)}% OFF`}
                         </span>
-                      ) : p.featured ? (
+                      ) : !soldOut && p.featured ? (
                         <span className="bg-background/90 text-foreground px-2 py-1 text-[9px] uppercase tracking-wide">
                           Destaque
                         </span>
                       ) : null}
-                      {!p.in_stock && (
+                      {!soldOut && !p.in_stock && (
                         <span className="bg-foreground text-background px-2 py-1 text-[9px]">
                           Indisponível
                         </span>
@@ -723,7 +732,7 @@ export function Storefront() {
                           <button
                             key={size}
                             type="button"
-                            disabled={!p.in_stock}
+                            disabled={unavailable}
                             aria-pressed={isSelected}
                             onClick={() =>
                               setSelectedSizes((prev) => ({
@@ -746,12 +755,18 @@ export function Storefront() {
                   <div className="mt-auto pt-3">
                     <Button
                       variant="editorial"
-                      className="w-full text-[10px] h-9 gap-2 px-1"
-                      disabled={!p.in_stock}
+                      className={`w-full text-[10px] h-9 gap-2 px-1 ${
+                        soldOut ? "opacity-60 cursor-not-allowed" : ""
+                      }`}
+                      disabled={unavailable}
                       onClick={() => add(p, activeSize)}
                     >
-                      <Plus size={13} />
-                      {p.in_stock ? "Adicionar à sacola" : "Indisponível"}
+                      {!soldOut && <Plus size={13} />}
+                      {soldOut
+                        ? "Produto Esgotado"
+                        : p.in_stock
+                          ? "Adicionar à sacola"
+                          : "Indisponível"}
                     </Button>
                   </div>
                 </article>
@@ -979,13 +994,25 @@ export function Storefront() {
       </Button>
       <Dialog open={!!product} onOpenChange={(v) => !v && open(null)}>
         <DialogContent className="modal-product" onOpenAutoFocus={(e) => e.preventDefault()}>
-          {product && (
+          {product && (() => {
+            const modalSoldOut = isProductSoldOut(product);
+            const modalUnavailable = modalSoldOut || !product.in_stock;
+            return (
             <div className="modal-scroll">
-              <img
-                src={product.image_url}
-                alt={product.name}
-                className="w-full object-contain max-h-[55dvh] bg-muted"
-              />
+              <div className="relative bg-muted">
+                <img
+                  src={product.image_url}
+                  alt={product.name}
+                  className={`w-full object-contain max-h-[55dvh] bg-muted ${
+                    modalSoldOut ? "opacity-75 grayscale-[25%]" : ""
+                  }`}
+                />
+                {modalSoldOut && (
+                  <span className="absolute top-3 left-3 bg-foreground/90 text-background px-3 py-1 text-[10px] font-semibold uppercase tracking-wider rounded-xs shadow-xs">
+                    ESGOTADO
+                  </span>
+                )}
+              </div>
               <div className="p-6">
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <span
@@ -1032,7 +1059,7 @@ export function Storefront() {
                           <button
                             key={size}
                             type="button"
-                            disabled={!product.in_stock}
+                            disabled={modalUnavailable}
                             aria-pressed={isSelected}
                             onClick={() =>
                               setSelectedSizes((prev) => ({
@@ -1054,7 +1081,7 @@ export function Storefront() {
                   </div>
                 )}
                 <DialogDescription className="mt-5 leading-7 text-sm">
-                  {product.description}
+                  {cleanProductDescription(product.description)}
                 </DialogDescription>
                 <dl className="mt-5 text-xs">
                   {product.characteristics.map((c, i) => (
@@ -1070,9 +1097,11 @@ export function Storefront() {
                 </dl>
                 <div className="flex gap-2 mt-6">
                   <Button
-                    className="flex-1"
+                    className={`flex-1 ${modalSoldOut ? "opacity-60 cursor-not-allowed" : ""}`}
                     size="lg"
+                    disabled={modalSoldOut}
                     onClick={() => {
+                      if (modalSoldOut) return;
                       if (product.in_stock) add(product, getActiveSize(product));
                       else
                         window.open(
@@ -1084,8 +1113,12 @@ export function Storefront() {
                         );
                     }}
                   >
-                    <ShoppingBag />
-                    {product.in_stock ? "Adicionar à sacola" : "Avise-me no WhatsApp"}
+                    {!modalSoldOut && <ShoppingBag />}
+                    {modalSoldOut
+                      ? "Produto Esgotado"
+                      : product.in_stock
+                        ? "Adicionar à sacola"
+                        : "Avise-me no WhatsApp"}
                   </Button>
                   <Button
                     variant="outline"
@@ -1098,7 +1131,8 @@ export function Storefront() {
                 </div>
               </div>
             </div>
-          )}
+            );
+          })()}
         </DialogContent>
       </Dialog>
       <Dialog open={bag} onOpenChange={setBag}>

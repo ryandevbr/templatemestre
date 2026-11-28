@@ -18,6 +18,8 @@ export interface Product {
   active: boolean;
   featured: boolean;
   in_stock: boolean;
+  sold_out?: boolean;
+  soldOut?: boolean;
   characteristics: ProductCharacteristic[];
   sizes: string[];
 }

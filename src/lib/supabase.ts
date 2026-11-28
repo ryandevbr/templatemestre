@@ -49,6 +49,7 @@ export interface ProductRow {
   active: boolean;
   featured: boolean;
   in_stock: boolean;
+  sold_out?: boolean | null;
   characteristics: unknown;
   sizes?: unknown;
 }
@@ -81,7 +82,7 @@ export function parseProductSizes(raw: unknown): string[] {
 }
 
 export function mapProductRow(row: ProductRow): Product {
-  return {
+  const mapped: Product = {
     id: row.id,
     name: row.name,
     sku: row.sku ?? "",
@@ -99,6 +100,10 @@ export function mapProductRow(row: ProductRow): Product {
     characteristics: parseProductCharacteristics(row.characteristics),
     sizes: parseProductSizes(row.sizes),
   };
+  if (typeof row.sold_out === "boolean") {
+    mapped.sold_out = row.sold_out;
+  }
+  return mapped;
 }
 
 export function toProductPayload(product: Product) {
