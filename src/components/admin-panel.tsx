@@ -281,9 +281,25 @@ export function AdminPanel() {
         sizes: showSizes ? edit.sizes : [],
       };
       await saveProduct(productToSave);
+      let rentalSettingError: unknown;
+      if (listingType !== "sale" && !data.enable_rental) {
+        try {
+          await saveRentalSetting(true);
+        } catch (err) {
+          rentalSettingError = err;
+        }
+      }
       cleanupPendingUploads(productToSave.image_url);
       setEdit(null);
-      toast.success("Produto salvo!");
+      if (rentalSettingError) {
+        const detail =
+          rentalSettingError instanceof Error
+            ? ` ${rentalSettingError.message}`
+            : "";
+        toast.error(`Produto salvo, mas não foi possível habilitar os aluguéis.${detail}`);
+      } else {
+        toast.success("Produto salvo!");
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao salvar produto.");
     } finally {
@@ -1996,7 +2012,7 @@ export function AdminPanel() {
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-[11px] text-muted-foreground mr-1">Sugestões:</span>
-                    {["Por evento", "Diária", "3 dias"].map((suggestion) => (
+                    {["Por evento", "Diária", "Fim de semana", "3 dias"].map((suggestion) => (
                       <button
                         key={suggestion}
                         type="button"
