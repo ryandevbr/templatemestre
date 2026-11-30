@@ -149,14 +149,29 @@ function getRentalPeriodLabel(product: Product): string {
   return product.rental_period?.trim() || "Por evento";
 }
 
-function buildRentalWhatsappUrl(product: Product): string {
+function formatIsoDateToBr(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-");
+  return `${day}/${month}/${year}`;
+}
+
+function buildRentalWhatsappUrl(
+  product: Product,
+  startDate: string,
+  endDate?: string,
+  size?: string,
+): string {
   const rentalPriceText =
     product.rental_price != null && product.rental_price > 0
       ? money(product.rental_price)
       : "a consultar";
   const periodText = getRentalPeriodLabel(product);
+  const sizeText = size ? ` (Tam: ${size})` : "";
+  const dateText =
+    endDate && endDate !== startDate
+      ? `de *${formatIsoDateToBr(startDate)}* até *${formatIsoDateToBr(endDate)}*`
+      : `para a data *${formatIsoDateToBr(startDate)}*`;
   return getWhatsappUrl(
-    `Olá! Vi a peça *${product.name}* na vitrine da *${STORE_CONFIG.name}* e gostaria de consultar a disponibilidade para ALUGUEL (${rentalPriceText} - ${periodText}).`,
+    `Olá! Vi a peça *${product.name}*${sizeText} na vitrine da *${STORE_CONFIG.name}* e gostaria de consultar a disponibilidade para ALUGUEL (${rentalPriceText} - ${periodText}) ${dateText}.`,
   );
 }
 
@@ -247,6 +262,10 @@ export function Storefront() {
   const [sort, setSort] = useState("featured");
   const [visibleCount, setVisibleCount] = useState(PRODUCTS_PER_PAGE);
   const [product, setProduct] = useState<Product | null>(null);
+  const [rentalProduct, setRentalProduct] = useState<Product | null>(null);
+  const [rentalStartDate, setRentalStartDate] = useState("");
+  const [rentalEndDate, setRentalEndDate] = useState("");
+  const [rentalSize, setRentalSize] = useState("");
   const [selectedSizes, setSelectedSizes] = useState<Record<string, string>>({});
   const [bag, setBag] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -322,6 +341,16 @@ export function Storefront() {
     if (chosen && p.sizes.includes(chosen)) return chosen;
     return getDefaultSelectedSize(p.sizes);
   };
+
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+
+  function openRentalModal(p: Product) {
+    setRentalProduct(p);
+    setRentalStartDate("");
+    setRentalEndDate("");
+    setRentalSize(p.sizes.length === 1 ? (p.sizes[0] ?? "") : getActiveSize(p));
+  }
 
   function open(p: Product | null) {
     setProduct(p);
@@ -913,9 +942,7 @@ export function Storefront() {
                           unavailable ? "opacity-60 cursor-not-allowed" : ""
                         }`}
                         disabled={unavailable}
-                        onClick={() =>
-                          window.open(buildRentalWhatsappUrl(p), "_blank", "noopener,noreferrer")
-                        }
+                        onClick={() => openRentalModal(p)}
                       >
                         {soldOut ? "Produto Esgotado" : "📅 Consultar / Alugar no WhatsApp"}
                       </Button>
@@ -938,9 +965,7 @@ export function Storefront() {
                             unavailable ? "opacity-60 cursor-not-allowed" : ""
                           }`}
                           disabled={unavailable}
-                          onClick={() =>
-                            window.open(buildRentalWhatsappUrl(p), "_blank", "noopener,noreferrer")
-                          }
+                          onClick={() => openRentalModal(p)}
                         >
                           Alugar
                         </Button>
@@ -1324,7 +1349,7 @@ export function Storefront() {
                       disabled={modalUnavailable}
                       onClick={() => {
                         if (modalUnavailable) return;
-                        window.open(buildRentalWhatsappUrl(product), "_blank", "noopener,noreferrer");
+                        openRentalModal(product);
                       }}
                     >
                       {modalSoldOut ? "Produto Esgotado" : "📅 Consultar / Alugar no WhatsApp"}
@@ -1358,7 +1383,7 @@ export function Storefront() {
                         disabled={modalUnavailable}
                         onClick={() => {
                           if (modalUnavailable) return;
-                          window.open(buildRentalWhatsappUrl(product), "_blank", "noopener,noreferrer");
+                          openRentalModal(product);
                         }}
                       >
                         Alugar
@@ -1403,6 +1428,95 @@ export function Storefront() {
             </div>
             );
           })()}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={Boolean(rentalProduct)} onOpenChange={(open) => !open && setRentalProduct(null)}>
+        <DialogContent className="max-w-md">
+          {rentalProduct && (
+            <div className="space-y-5">
+              <div>
+                <DialogTitle className="font-display text-2xl">Consultar aluguel</DialogTitle>
+                <DialogDescription className="mt-1">
+                  Escolha as datas para consultar a disponibilidade da peça.
+                </DialogDescription>
+              </div>
+              <div className="flex items-center gap-4 border-b pb-4">
+                <img
+                  src={rentalProduct.image_url}
+                  alt={rentalProduct.name}
+                  className="size-20 rounded-sm object-cover"
+                />
+                <div>
+                  <p className="font-medium">{rentalProduct.name}</p>
+                  <p className="mt-1 text-sm text-primary">
+                    Aluguel: {Number(rentalProduct.rental_price ?? 0) > 0
+                      ? money(Number(rentalProduct.rental_price))
+                      : "Consultar"} / {getRentalPeriodLabel(rentalProduct)}
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-4">
+                <label className="block space-y-1.5 text-sm font-medium">
+                  Data desejada / retirada *
+                  <input
+                    type="date"
+                    required
+                    min={todayIso}
+                    value={rentalStartDate}
+                    onChange={(event) => setRentalStartDate(event.target.value)}
+                    className="w-full"
+                  />
+                </label>
+                <label className="block space-y-1.5 text-sm font-medium">
+                  Data de devolução (opcional)
+                  <input
+                    type="date"
+                    min={rentalStartDate || todayIso}
+                    value={rentalEndDate}
+                    onChange={(event) => setRentalEndDate(event.target.value)}
+                    className="w-full"
+                  />
+                </label>
+                {rentalProduct.sizes.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-sm font-medium">Tamanho desejado</p>
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Selecionar tamanho para aluguel">
+                      {rentalProduct.sizes.map((size) => (
+                        <button
+                          key={size}
+                          type="button"
+                          aria-pressed={rentalSize === size}
+                          onClick={() => setRentalSize(size)}
+                          className={`min-h-9 min-w-10 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
+                            rentalSize === size
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background text-foreground hover:border-primary/60 hover:text-primary"
+                          }`}
+                        >
+                          {size}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <Button
+                className="w-full"
+                disabled={!rentalStartDate}
+                onClick={() => {
+                  if (!rentalProduct || !rentalStartDate) return;
+                  window.open(
+                    buildRentalWhatsappUrl(rentalProduct, rentalStartDate, rentalEndDate, rentalSize),
+                    "_blank",
+                    "noopener,noreferrer",
+                  );
+                  setRentalProduct(null);
+                }}
+              >
+                Consultar disponibilidade no WhatsApp
+              </Button>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
       <Dialog open={bag} onOpenChange={setBag}>
