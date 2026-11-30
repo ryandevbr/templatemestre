@@ -801,7 +801,7 @@ export function Storefront() {
                         alt={`${p.name} — ${p.material}`}
                         loading="lazy"
                         decoding="async"
-                        className={soldOut ? "opacity-75 grayscale-[25%]" : undefined}
+                        className={soldOut ? "opacity-75 grayscale-25" : undefined}
                       />
                     </Button>
                     <div className="absolute top-3 left-3 flex flex-col gap-2 pointer-events-none">
@@ -1201,7 +1201,7 @@ export function Storefront() {
                   src={product.image_url}
                   alt={product.name}
                   className={`w-full object-contain max-h-[55dvh] bg-muted ${
-                    modalSoldOut ? "opacity-75 grayscale-[25%]" : ""
+                    modalSoldOut ? "opacity-75 grayscale-25" : ""
                   }`}
                 />
                 {modalSoldOut && (
