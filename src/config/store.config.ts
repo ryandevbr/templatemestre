@@ -43,6 +43,7 @@ export interface StoreConfig {
   aboutTitle?: string;
   aboutText?: string;
   enableAiDemoPricing: boolean;
+  enable_rental?: boolean;
 }
 
 /**
