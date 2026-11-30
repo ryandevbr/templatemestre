@@ -161,8 +161,8 @@ export async function loadImageAsJpegDataUrl(
     const srcW = img.naturalWidth || img.width || 1;
     const srcH = img.naturalHeight || img.height || 1;
     const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
-    const targetW = Math.max(1, Math.round(srcW * scale));
-    const targetH = Math.max(1, Math.round(srcH * scale));
+    const targetW = Math.max(1, globalThis.Math.round(srcW * scale));
+    const targetH = Math.max(1, globalThis.Math.round(srcH * scale));
 
     const canvas = document.createElement("canvas");
     canvas.width = targetW;

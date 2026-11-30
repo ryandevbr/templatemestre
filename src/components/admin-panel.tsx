@@ -480,13 +480,13 @@ export function AdminPanel() {
         const sizeLabel =
           result.original >= 1024 * 1024
             ? `${(result.original / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`
-            : `${Math.round(result.original / 1024)} KB`;
+            : `${(result.original / 1024).toFixed(0)} KB`;
         pendingUploadsRef.current.push(result.url);
         setSizeInfo(sizeLabel);
         setBanner((prev) => (prev ? { ...prev, image_url: result.url } : prev));
       } else {
         setSizeInfo(
-          `${Math.round(result.original / 1024)} KB → ${Math.round(result.compressed / 1024)} KB`,
+          `${(result.original / 1024).toFixed(0)} KB → ${(result.compressed / 1024).toFixed(0)} KB`,
         );
       }
       if (kind === "product") {
@@ -904,7 +904,7 @@ export function AdminPanel() {
                         src={p.image_url}
                         alt={p.name}
                         className={`w-full aspect-square object-cover rounded ${
-                          soldOut ? "opacity-75 grayscale-[25%]" : ""
+                          soldOut ? "opacity-75 grayscale-25" : ""
                         }`}
                       />
                       {soldOut && (
@@ -970,7 +970,7 @@ export function AdminPanel() {
                           <strong>{money(priceOf(p))}</strong>
                           {p.is_on_sale && (
                             <p className="text-primary text-[10px] mt-1">
-                              {Math.round((1 - p.sale_price / p.price) * 100)}% OFF
+                              {((1 - p.sale_price / p.price) * 100).toFixed(0)}% OFF
                             </p>
                           )}
                         </>
@@ -2053,26 +2053,28 @@ export function AdminPanel() {
                         min="0"
                         max="99"
                         value={
-                          edit.price ? Math.round((1 - edit.sale_price / edit.price) * 100) : 0
+                          edit.price ? ((1 - edit.sale_price / edit.price) * 100).toFixed(0) : 0
                         }
                         onChange={(e) =>
                           setEdit({
                             ...edit,
                             sale_price:
-                              Math.round(edit.price * (1 - Number(e.target.value) / 100) * 100) /
-                              100,
+                              Number(
+                                (edit.price * (1 - Number(e.target.value) / 100)).toFixed(2),
+                              ),
                           })
                         }
+                     
+                      />
+                    </label>
+                    <label>
+                      Etiqueta da promoção
+                      <input
+                        value={edit.sale_label}
+                        onChange={(e) => setEdit({ ...edit, sale_label: e.target.value })}
                       />
                     </label>
                   </div>
-                  <label>
-                    Etiqueta da promoção
-                    <input
-                      value={edit.sale_label}
-                      onChange={(e) => setEdit({ ...edit, sale_label: e.target.value })}
-                    />
-                  </label>
                   <p className="text-primary font-semibold">
                     {money(edit.sale_price)}{" "}
                     <del className="text-muted-foreground font-normal text-xs">
@@ -2150,7 +2152,7 @@ export function AdminPanel() {
                   onChange={(e) => setCoupon({ ...coupon, expires_at: e.target.value })}
                 />
               </label>
-              <label className="flex gap-2 items-center">
+              <label className="flex gap-2 items-center mt-3">
                 <input
                   type="checkbox"
                   checked={coupon.active}
