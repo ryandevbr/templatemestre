@@ -24,6 +24,11 @@ export interface StoreHeroConfig {
   subtitle: string;
 }
 
+export interface StoreSplashScreenConfig {
+  enabled: boolean;
+  style?: "fade" | "split" | undefined;
+}
+
 export interface StoreConfig {
   /** Identificador único da loja em minúsculas sem espaços (ex.: "patricia-hermogenes-modas") */
   slug: string;
@@ -44,6 +49,7 @@ export interface StoreConfig {
   aboutText?: string;
   enableAiDemoPricing: boolean;
   enable_rental?: boolean;
+  splashScreen?: StoreSplashScreenConfig | undefined;
 }
 
 /**
@@ -88,6 +94,10 @@ export const STORE_CONFIG: StoreConfig = {
   aboutTitle: "Mais que peças, um pouco de você.",
   aboutText:
     "Acreditamos que os detalhes revelam quem você é. Nossa curadoria reúne estilo, qualidade e personalidade para acompanhar o seu cotidiano e os seus momentos mais especiais, com atendimento próximo e envio para todo o Brasil.",
+  splashScreen: {
+    enabled: true,
+    style: "fade",
+  },
 };
 
 export const ACTIVE_STORE_SLUG = STORE_CONFIG.slug.trim().toLowerCase() || "loja-modelo";
