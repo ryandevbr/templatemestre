@@ -61,7 +61,7 @@ export function SplashScreen() {
       role="status"
       aria-label={`Carregando ${STORE_CONFIG.name}`}
       className={[
-        "fixed inset-0 z-[9999] bg-background flex flex-col items-center justify-center transition-opacity duration-400 ease-out",
+        "fixed inset-0 z-9999 bg-background flex flex-col items-center justify-center transition-opacity duration-400 ease-out",
         exiting ? "opacity-0 pointer-events-none" : "opacity-100",
       ].join(" ")}
     >
@@ -101,7 +101,7 @@ export function SplashScreen() {
               src="/logo.png"
               alt={STORE_CONFIG.name}
               onError={() => setLogoFailed(true)}
-              className="h-24 sm:h-28 w-auto max-w-[240px] object-contain"
+              className="h-24 sm:h-28 w-auto max-w-60 object-contain"
             />
           ) : (
             <span className="font-display text-3xl sm:text-4xl font-medium tracking-tight text-foreground text-center">
