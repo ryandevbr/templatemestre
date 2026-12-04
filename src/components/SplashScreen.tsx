@@ -4,6 +4,11 @@ import { STORE_CONFIG } from "@/config/store.config";
 
 const SPLASH_VISIBLE_MS = 1400;
 const SPLASH_FADEOUT_MS = 400;
+const SKIP_SPLASH_PREFIXES = ["/admin", "/login", "/pedido"];
+
+function shouldSkipSplashPath(pathname: string): boolean {
+  return SKIP_SPLASH_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
 
 export function SplashScreen() {
   const routerPathname = useRouterState({
@@ -11,19 +16,19 @@ export function SplashScreen() {
   });
 
   const isDisabled = STORE_CONFIG.splashScreen?.enabled === false;
-  const isAdminRoute =
-    routerPathname.startsWith("/admin") ||
-    (typeof window !== "undefined" && window.location.pathname.startsWith("/admin"));
+  const isSkippedRoute =
+    shouldSkipSplashPath(routerPathname) ||
+    (typeof window !== "undefined" && shouldSkipSplashPath(window.location.pathname));
 
   const [entered, setEntered] = useState(false);
   const [exiting, setExiting] = useState(false);
-  const [mounted, setMounted] = useState(() => !isDisabled && !isAdminRoute);
+  const [mounted, setMounted] = useState(() => !isDisabled && !isSkippedRoute);
   const [logoFailed, setLogoFailed] = useState(false);
 
   const styleVariant = STORE_CONFIG.splashScreen?.style ?? "fade";
 
   useEffect(() => {
-    if (isDisabled || isAdminRoute || !mounted) {
+    if (isDisabled || isSkippedRoute || !mounted) {
       setMounted(false);
       return;
     }
@@ -50,9 +55,9 @@ export function SplashScreen() {
       window.clearTimeout(unmountTimer);
       document.body.style.overflow = previousOverflow;
     };
-  }, [isDisabled, isAdminRoute, mounted]);
+  }, [isDisabled, isSkippedRoute, mounted]);
 
-  if (isDisabled || isAdminRoute || !mounted) {
+  if (isDisabled || isSkippedRoute || !mounted) {
     return null;
   }
 

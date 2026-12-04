@@ -461,6 +461,34 @@ export function Storefront() {
   }
 
   const checkout = () => {
+    const baseUrl =
+      typeof window !== "undefined" && window.location.origin
+        ? window.location.origin
+        : String(STORE_CONFIG.siteUrl ?? "").replace(/\/+$/, "");
+
+    const itemsParam = cart
+      .map((i) => {
+        const fullId = String(i.product.id || "").trim();
+        const shortId = fullId.length === 36 ? fullId.slice(0, 8) : fullId;
+        const rawSize = String(i.selectedSize || "U").trim();
+        const shortSize =
+          rawSize.toLowerCase() === "tamanho único" || rawSize.toLowerCase() === "único"
+            ? "U"
+            : rawSize.replace(/[~.]/g, "-");
+        return `${shortId}.${i.quantity}.${shortSize}`;
+      })
+      .filter((entry) => !entry.startsWith("."))
+      .join("~");
+
+    const orderParams = new URLSearchParams({
+      i: itemsParam,
+      t: total.toFixed(2),
+    });
+    if (name.trim()) orderParams.set("c", name.trim());
+    if (city.trim()) orderParams.set("loc", city.trim());
+
+    const visualOrderUrl = `${baseUrl}/pedido?${orderParams.toString()}`;
+
     const lines = [
       `Olá, ${STORE_CONFIG.name}! ✨`,
       "Gostaria de finalizar meu pedido feito pelo site:",
@@ -487,6 +515,9 @@ export function Storefront() {
       hasPhysicalStore
         ? "Aguardo para combinarmos o frete ou retirada presencial e a forma de pagamento!"
         : "Aguardo para combinarmos o frete e a forma de pagamento!",
+      "",
+      "📸 *Ver pedido com fotos para separar:*",
+      visualOrderUrl,
     ];
     window.open(getWhatsappUrl(lines.join("\n")), "_blank", "noopener,noreferrer");
   };
