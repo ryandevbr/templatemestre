@@ -20,6 +20,8 @@ import {
   Gift,
   MapPin,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -49,7 +51,13 @@ import {
   normalizeCode,
   type CartItem,
 } from "@/services/couponService";
-import { money, priceOf, type Product, type ProductListingType } from "@/data/catalog";
+import {
+  getProductImages,
+  money,
+  priceOf,
+  type Product,
+  type ProductListingType,
+} from "@/data/catalog";
 import { contrastRatio, isLightColor, readableTextOn } from "@/lib/color-contrast";
 
 // Contraste do topo: barra da logo usa a cor principal; aviso usa o fundo neutro do tema.
@@ -262,6 +270,7 @@ export function Storefront() {
   const [sort, setSort] = useState("featured");
   const [visibleCount, setVisibleCount] = useState(PRODUCTS_PER_PAGE);
   const [product, setProduct] = useState<Product | null>(null);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [rentalProduct, setRentalProduct] = useState<Product | null>(null);
   const [rentalStartDate, setRentalStartDate] = useState("");
   const [rentalEndDate, setRentalEndDate] = useState("");
@@ -353,6 +362,7 @@ export function Storefront() {
   }
 
   function open(p: Product | null) {
+    setActiveImageIndex(0);
     setProduct(p);
     const url = new URL(window.location.href);
     if (p) url.searchParams.set("produto", p.id);
@@ -847,23 +857,63 @@ export function Storefront() {
               const listingType = getListingType(p);
               const rentalPriceVal = Number(p.rental_price ?? 0);
               const rentalPeriod = getRentalPeriodLabel(p);
+              const productImages = getProductImages(p);
+              const primaryImage = productImages[0] ?? p.image_url;
+              const secondaryImage = productImages[1];
               return (
                 <article key={p.id} className="flex flex-col">
-                  <div className="product-image">
+                  <div className="product-image group">
                     <Button
                       variant="ghost"
-                      className="w-full h-full p-0 rounded-none"
+                      className="relative w-full h-full p-0 rounded-none"
                       onClick={() => open(p)}
                       aria-label={`Ver ${p.name}`}
                     >
                       <img
-                        src={p.image_url}
+                        src={primaryImage}
                         alt={`${p.name} — ${p.material}`}
                         loading="lazy"
                         decoding="async"
-                        className={soldOut ? "opacity-75 grayscale-25" : undefined}
+                        className={[
+                          soldOut ? "opacity-75 grayscale-25" : "",
+                          secondaryImage
+                            ? "transition-all duration-500 md:group-hover:opacity-0 md:group-hover:scale-105"
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" ")}
                       />
+                      {secondaryImage && (
+                        <img
+                          src={secondaryImage}
+                          alt=""
+                          aria-hidden="true"
+                          loading="lazy"
+                          decoding="async"
+                          className={[
+                            "pointer-events-none absolute inset-0 hidden h-full w-full object-cover opacity-0 transition-all duration-500 md:block md:group-hover:opacity-100 md:group-hover:scale-105",
+                            soldOut ? "grayscale-25 md:group-hover:opacity-75" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" ")}
+                        />
+                      )}
                     </Button>
+                    {productImages.length > 1 && (
+                      <div
+                        aria-label={`${productImages.length} fotos disponíveis`}
+                        className="pointer-events-none absolute bottom-3 right-3 flex items-center gap-1 rounded-full bg-background/85 px-2 py-1 shadow-xs backdrop-blur-xs md:hidden"
+                      >
+                        {productImages.map((_, idx) => (
+                          <span
+                            key={idx}
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              idx === 0 ? "bg-primary" : "bg-foreground/30"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    )}
                     <div className="absolute top-3 left-3 flex flex-col gap-2 pointer-events-none">
                       {soldOut && (
                         <span className="bg-foreground/90 text-background px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wider rounded-xs shadow-xs">
@@ -1250,22 +1300,78 @@ export function Storefront() {
             const modalListingType = getListingType(product);
             const modalRentalPriceVal = Number(product.rental_price ?? 0);
             const modalRentalPeriod = getRentalPeriodLabel(product);
+            const modalImages = getProductImages(product);
+            const safeImageIndex = activeImageIndex < modalImages.length ? activeImageIndex : 0;
+            const activeModalImage = modalImages[safeImageIndex] ?? product.image_url;
             return (
             <div className="modal-scroll">
               <div className="relative bg-muted">
                 <img
-                  src={product.image_url}
+                  src={activeModalImage}
                   alt={product.name}
                   className={`w-full object-contain max-h-[55dvh] bg-muted ${
                     modalSoldOut ? "opacity-75 grayscale-25" : ""
                   }`}
                 />
+                {modalImages.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Foto anterior"
+                      onClick={() =>
+                        setActiveImageIndex((prev) =>
+                          (prev - 1 + modalImages.length) % modalImages.length,
+                        )
+                      }
+                      className="absolute left-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm border border-border/80 hover:bg-background transition-colors"
+                    >
+                      <ChevronLeft size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Próxima foto"
+                      onClick={() =>
+                        setActiveImageIndex((prev) => (prev + 1) % modalImages.length)
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm border border-border/80 hover:bg-background transition-colors"
+                    >
+                      <ChevronRight size={18} />
+                    </button>
+                  </>
+                )}
                 {modalSoldOut && (
                   <span className="absolute top-3 left-3 bg-foreground/90 text-background px-3 py-1 text-[10px] font-semibold uppercase tracking-wider rounded-xs shadow-xs">
                     ESGOTADO
                   </span>
                 )}
               </div>
+              {modalImages.length > 1 && (
+                <div
+                  className="flex gap-2 overflow-x-auto p-3 bg-background/90 border-t"
+                  aria-label="Miniaturas do produto"
+                >
+                  {modalImages.map((imgUrl, idx) => (
+                    <button
+                      key={`${imgUrl}-${idx}`}
+                      type="button"
+                      aria-label={`Ver foto ${idx + 1} de ${product.name}`}
+                      aria-pressed={idx === safeImageIndex}
+                      onClick={() => setActiveImageIndex(idx)}
+                      className={`relative shrink-0 h-16 w-16 overflow-hidden rounded-md border transition-all ${
+                        idx === safeImageIndex
+                          ? "ring-2 ring-primary border-primary"
+                          : "border-border/80 opacity-75 hover:opacity-100"
+                      }`}
+                    >
+                      <img
+                        src={imgUrl}
+                        alt=""
+                        className="h-full w-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="p-6">
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <span
