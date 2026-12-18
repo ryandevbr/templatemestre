@@ -53,6 +53,7 @@ import {
   uploadStoreImage,
 } from "@/services/storageService";
 import {
+  FLEXIBLE_MATERIAL_SUGGESTIONS,
   NICHE_CATALOG_DEFAULTS,
   STORE_CONFIG,
   getDefaultBannerAlt,
@@ -482,7 +483,8 @@ export function AdminPanel() {
           ? validCategories.find((c) => optionLookupKey(c) === optionLookupKey(analysis.category))
           : undefined;
         const matchedMaterial = analysis.material
-          ? validMaterials.find((m) => optionLookupKey(m) === optionLookupKey(analysis.material))
+          ? (validMaterials.find((m) => optionLookupKey(m) === optionLookupKey(analysis.material)) ??
+            analysis.material.trim())
           : undefined;
 
         const aiChars = analysis.characteristics.map((item) => ({
@@ -770,13 +772,12 @@ export function AdminPanel() {
     setInlineOptionType(null);
     setInlineOptionValue("");
     const defaultCategory = effectiveCategoryNames[0] ?? nicheDefaults.categories[0] ?? "";
-    const defaultMaterial = effectiveMaterialNames[0] ?? nicheDefaults.materials[0] ?? "";
     setEdit({
       id: crypto.randomUUID(),
       name: "",
       sku: "",
       category: defaultCategory,
-      material: defaultMaterial,
+      material: "",
       price: 0,
       sale_price: 0,
       is_on_sale: false,
@@ -1125,7 +1126,8 @@ export function AdminPanel() {
                       </div>
                       <p className="text-[11px] text-muted-foreground mt-1">
                         {p.sku ? `${p.sku} · ` : ""}
-                        {p.category} · {p.material}
+                        {p.category}
+                        {p.material?.trim() ? ` · ${p.material.trim()}` : ""}
                         {showSizes && p.sizes.length > 0 ? ` · Tam: ${p.sizes.join(", ")}` : ""}
                       </p>
                       <div className="flex gap-3 mt-3 flex-wrap">
@@ -1975,30 +1977,81 @@ export function AdminPanel() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <label htmlFor="product-material" className="text-xs text-muted-foreground">
-                      {materialLabel}
+                      {materialLabel} <span className="font-normal">(opcional)</span>
                     </label>
-                    <button
-                      type="button"
-                      className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
-                      onClick={() => {
-                        setInlineOptionType((prev) => (prev === "material" ? null : "material"));
-                        setInlineOptionValue("");
-                      }}
-                    >
-                      + Novo
-                    </button>
+                    <div className="flex items-center gap-3">
+                      {edit.material.trim() && (
+                        <button
+                          type="button"
+                          className="text-[11px] font-medium text-muted-foreground hover:text-foreground hover:underline cursor-pointer"
+                          onClick={() => setEdit({ ...edit, material: "" })}
+                        >
+                          Limpar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
+                        onClick={() => {
+                          setInlineOptionType((prev) => (prev === "material" ? null : "material"));
+                          setInlineOptionValue("");
+                        }}
+                      >
+                        + Novo
+                      </button>
+                    </div>
                   </div>
-                  <select
+                  <input
                     id="product-material"
+                    list="product-material-suggestions"
                     value={edit.material}
                     onChange={(e) => setEdit({ ...edit, material: e.target.value })}
+                    placeholder={
+                      isModa
+                        ? "Ex.: Linho, Alfaiataria, Algodão (opcional)"
+                        : isCalcados
+                          ? "Ex.: Couro, Napa, Camurça (opcional)"
+                          : "Ex.: Banho de Ouro 18k, Couro Sintético, Palha (opcional)"
+                    }
+                  />
+                  <datalist id="product-material-suggestions">
+                    {mergeOptionValues(formMaterials, [...FLEXIBLE_MATERIAL_SUGGESTIONS]).map(
+                      (m) => (
+                        <option key={m} value={m} />
+                      ),
+                    )}
+                  </datalist>
+                  <div
+                    className="flex flex-wrap gap-1.5 pt-1"
+                    role="group"
+                    aria-label={`Sugestões de ${materialLabelLower}`}
                   >
-                    {formMaterials.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
+                    {mergeOptionValues([...FLEXIBLE_MATERIAL_SUGGESTIONS], formMaterials)
+                      .slice(0, 10)
+                      .map((suggestion) => {
+                        const isActive =
+                          optionLookupKey(edit.material) === optionLookupKey(suggestion);
+                        return (
+                          <button
+                            key={suggestion}
+                            type="button"
+                            onClick={() =>
+                              setEdit({
+                                ...edit,
+                                material: isActive ? "" : suggestion,
+                              })
+                            }
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors cursor-pointer ${
+                              isActive
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border bg-background text-muted-foreground hover:border-primary/60 hover:text-foreground"
+                            }`}
+                          >
+                            {suggestion}
+                          </button>
+                        );
+                      })}
+                  </div>
                   {inlineOptionType === "material" && (
                     <div className="rounded-md border bg-muted/60 p-2.5 space-y-2">
                       <input

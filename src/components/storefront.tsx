@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -281,9 +281,11 @@ export function Storefront() {
   const [ready, setReady] = useState(false);
   const [code, setCode] = useState("");
   const [applied, setApplied] = useState("");
+  const [couponError, setCouponError] = useState("");
   const [name, setName] = useState("");
   const [city, setCity] = useState("");
   const [slide, setSlide] = useState(0);
+  const didAutoOpenFromUrlRef = useRef(false);
 
   const isModa = isFashionNiche();
   const isCalcados = isFootwearNiche();
@@ -317,14 +319,17 @@ export function Storefront() {
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || didAutoOpenFromUrlRef.current) return;
     const id = new URL(window.location.href).searchParams.get("produto");
-    if (id) {
-      const p = data.products.find((item) => item.id === id && item.active);
-      if (p) {
-        setProduct(p);
-        document.getElementById("vitrine")?.scrollIntoView();
-      }
+    if (!id) {
+      didAutoOpenFromUrlRef.current = true;
+      return;
+    }
+    const p = data.products.find((item) => item.id === id && item.active);
+    if (p) {
+      didAutoOpenFromUrlRef.current = true;
+      setProduct(p);
+      document.getElementById("vitrine")?.scrollIntoView();
     }
   }, [ready, data.products]);
 
@@ -362,12 +367,20 @@ export function Storefront() {
   }
 
   function open(p: Product | null) {
+    const savedScrollY = typeof window !== "undefined" ? window.scrollY : 0;
     setActiveImageIndex(0);
     setProduct(p);
     const url = new URL(window.location.href);
     if (p) url.searchParams.set("produto", p.id);
     else url.searchParams.delete("produto");
-    window.history.replaceState({}, "", url);
+    window.history.replaceState(window.history.state, "", url);
+    if (typeof window !== "undefined") {
+      window.requestAnimationFrame(() => {
+        if (window.scrollY !== savedScrollY) {
+          window.scrollTo({ top: savedScrollY, behavior: "instant" as ScrollBehavior });
+        }
+      });
+    }
   }
 
   function add(p: Product, explicitSize?: string) {
@@ -506,7 +519,7 @@ export function Storefront() {
       cart
         .map(
           (i) =>
-            `• *${i.product.name}*${i.selectedSize ? ` — Tam: ${i.selectedSize}` : ""} (${i.product.material})${i.product.is_on_sale ? " (Promoção)" : ""} — Qtd: ${i.quantity} — ${money(priceOf(i.product) * i.quantity)}`,
+            `• *${i.product.name}*${i.selectedSize ? ` — Tam: ${i.selectedSize}` : ""}${i.product.material?.trim() ? ` (${i.product.material.trim()})` : ""}${i.product.is_on_sale ? " (Promoção)" : ""} — Qtd: ${i.quantity} — ${money(priceOf(i.product) * i.quantity)}`,
         )
         .join("\n\n"),
       "",
@@ -606,15 +619,29 @@ export function Storefront() {
 
   return (
     <>
-      {data.announcement.active && data.announcement.text.trim() && (
-        <div className="bg-background text-foreground border-b border-border text-center px-4 py-2.5 text-[10px] sm:text-xs">
-          <a href={data.announcement.link || "#vitrine"} className="inline-flex gap-2 items-center">
-            <Sparkles size={12} className={COUPON_USES_PRIMARY ? "text-primary" : "text-foreground"} />
-            <span>{renderAnnouncementText(data.announcement.text)}</span>
-            <span className="hidden sm:inline text-muted-foreground"> · Enviamos para todo o Brasil</span>
-          </a>
-        </div>
-      )}
+      {data.announcement.active && data.announcement.text.trim() && (() => {
+        const showCouponExclusionHint =
+          !STORE_CONFIG.couponAllowOnSale &&
+          /(cupom|off|\b[A-Z0-9]{5,}\b)/i.test(data.announcement.text) &&
+          !/promo[çc]/i.test(data.announcement.text);
+        return (
+          <div className="bg-background text-foreground border-b border-border text-center px-4 py-2.5 text-[10px] sm:text-xs">
+            <a href={data.announcement.link || "#vitrine"} className="inline-flex flex-wrap justify-center gap-x-2 gap-y-0.5 items-center">
+              <Sparkles size={12} className={COUPON_USES_PRIMARY ? "text-primary" : "text-foreground"} />
+              <span>
+                {renderAnnouncementText(data.announcement.text)}
+                {showCouponExclusionHint && (
+                  <span className="text-muted-foreground font-normal">
+                    {" "}
+                    (exceto peças em promoção)
+                  </span>
+                )}
+              </span>
+              <span className="hidden sm:inline text-muted-foreground"> · Enviamos para todo o Brasil</span>
+            </a>
+          </div>
+        );
+      })()}
       <header
         className={`sticky top-0 z-40 bg-primary border-b ${
           HEADER_IS_LIGHT ? "border-black/10" : "border-white/15"
@@ -834,7 +861,13 @@ export function Storefront() {
                 aria-label="Buscar por nome ou SKU"
                 placeholder="Qual peça você procura?"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  const nextValue = e.target.value;
+                  setQuery(nextValue);
+                  if (nextValue.trim() && effectiveFilter !== "Todos") {
+                    setFilter("Todos");
+                  }
+                }}
                 className="w-full pl-10! bg-muted text-sm"
               />
             </div>
@@ -871,7 +904,7 @@ export function Storefront() {
                     >
                       <img
                         src={primaryImage}
-                        alt={`${p.name} — ${p.material}`}
+                        alt={p.material?.trim() ? `${p.name} — ${p.material.trim()}` : p.name}
                         loading="lazy"
                         decoding="async"
                         className={[
@@ -944,12 +977,14 @@ export function Storefront() {
                         </span>
                       )}
                     </div>
-                    <span
-                      title={`${materialLabel}: ${p.material}`}
-                      className={`absolute bottom-3 left-3 max-w-[calc(100%-24px)] truncate rounded-sm px-2 py-1 text-[9px] font-medium tracking-wide shadow-xs ${getMaterialBadgeClass(p.material)}`}
-                    >
-                      {p.material}
-                    </span>
+                    {p.material?.trim() && (
+                      <span
+                        title={`${materialLabel}: ${p.material.trim()}`}
+                        className={`absolute bottom-3 left-3 max-w-[calc(100%-24px)] truncate rounded-sm px-2 py-1 text-[9px] font-medium tracking-wide shadow-xs ${getMaterialBadgeClass(p.material)}`}
+                      >
+                        {p.material.trim()}
+                      </span>
+                    )}
                   </div>
                   <Button
                     variant="link"
@@ -1081,7 +1116,19 @@ export function Storefront() {
             </p>
           ) : (
             filteredProducts.length === 0 && (
-              <p className="py-16 text-center text-muted-foreground">Nenhuma peça encontrada.</p>
+              query.trim() && effectiveFilter !== "Todos" ? (
+                <div className="py-16 text-center space-y-3">
+                  <p className="text-muted-foreground">
+                    Nenhum produto encontrado em &ldquo;{effectiveFilter}&rdquo; para &ldquo;
+                    {query.trim()}&rdquo;.
+                  </p>
+                  <Button type="button" variant="outline" onClick={() => setFilter("Todos")}>
+                    Buscar em toda a loja
+                  </Button>
+                </div>
+              ) : (
+                <p className="py-16 text-center text-muted-foreground">Nenhuma peça encontrada.</p>
+              )
             )
           )}
           {filteredProducts.length > 0 && (
@@ -1293,7 +1340,11 @@ export function Storefront() {
         </a>
       </Button>
       <Dialog open={!!product} onOpenChange={(v) => !v && open(null)}>
-        <DialogContent className="modal-product" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogContent
+          className="modal-product"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
           {product && (() => {
             const modalSoldOut = isProductSoldOut(product);
             const modalUnavailable = modalSoldOut || !product.in_stock;
@@ -1374,11 +1425,13 @@ export function Storefront() {
               )}
               <div className="p-6">
                 <div className="mb-3 flex flex-wrap items-center gap-2">
-                  <span
-                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-medium tracking-wide ${getMaterialBadgeClass(product.material)}`}
-                  >
-                    {materialLabel}: {product.material}
-                  </span>
+                  {product.material?.trim() && (
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-medium tracking-wide ${getMaterialBadgeClass(product.material)}`}
+                    >
+                      {materialLabel}: {product.material.trim()}
+                    </span>
+                  )}
                   <span className="eyebrow text-muted-foreground">{product.category}</span>
                 </div>
                 <DialogTitle className="font-display text-3xl">{product.name}</DialogTitle>
@@ -1701,9 +1754,11 @@ export function Storefront() {
                             Tamanho: {i.selectedSize}
                           </p>
                         )}
-                        <p className="text-[10px] text-muted-foreground mt-1">
-                          {materialLabel}: {i.product.material}
-                        </p>
+                        {i.product.material?.trim() && (
+                          <p className="text-[10px] text-muted-foreground mt-1">
+                            {materialLabel}: {i.product.material.trim()}
+                          </p>
+                        )}
                         <p className="text-xs mt-2">{money(priceOf(i.product))}</p>
                         <div className="flex items-center justify-between mt-2">
                           <div className="flex items-center gap-2">
@@ -1773,7 +1828,10 @@ export function Storefront() {
                         aria-label="Cupom de desconto"
                         placeholder="Seu cupom"
                         value={code}
-                        onChange={(e) => setCode(normalizeCode(e.target.value))}
+                        onChange={(e) => {
+                          setCode(normalizeCode(e.target.value));
+                          setCouponError("");
+                        }}
                       />
                       <Button
                         className="h-auto"
@@ -1781,8 +1839,11 @@ export function Storefront() {
                         onClick={() => {
                           const found = data.coupons.find((c) => c.code === normalizeCode(code));
                           const result = calculateCoupon(cart, found);
-                          if (result.error) toast.error(result.error);
-                          else {
+                          if (result.error) {
+                            setCouponError(result.error);
+                            toast.error(result.error);
+                          } else {
+                            setCouponError("");
                             setApplied(normalizeCode(code));
                             toast.success("Cupom aplicado!");
                           }
@@ -1792,6 +1853,11 @@ export function Storefront() {
                       </Button>
                     </div>
                   </label>
+                  {couponError && !applied && (
+                    <p className="mt-2 text-xs text-destructive" role="alert">
+                      {couponError}
+                    </p>
+                  )}
                   {applied && (
                     <div className="mt-2 text-xs">
                       <div className="flex items-center justify-between text-primary">
@@ -1803,17 +1869,22 @@ export function Storefront() {
                           variant="ghost"
                           size="icon"
                           aria-label="Remover cupom"
-                          onClick={() => setApplied("")}
+                          onClick={() => {
+                            setApplied("");
+                            setCouponError("");
+                          }}
                         >
                           <X />
                         </Button>
                       </div>
                       {totals.error ? (
-                        <p className="text-destructive">{totals.error}</p>
+                        <p className="text-destructive" role="alert">
+                          {totals.error}
+                        </p>
                       ) : (
                         totals.mixed && (
                           <p className="text-muted-foreground">
-                            Cupom aplicado apenas nos itens sem promoção.
+                            Desconto aplicado nas peças de preço cheio (itens já em promoção não acumulam cupom).
                           </p>
                         )
                       )}

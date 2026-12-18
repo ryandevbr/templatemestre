@@ -151,7 +151,7 @@ export function mapProductRow(row: ProductRow): Product {
     name: row.name,
     sku: row.sku ?? "",
     category: row.category,
-    material: row.material,
+    material: (row.material ?? "").trim(),
     price: Number(row.price),
     sale_price: Number(row.sale_price ?? 0),
     is_on_sale: Boolean(row.is_on_sale),
@@ -197,7 +197,7 @@ export function toProductPayload(
     name: product.name.trim(),
     sku: product.sku.trim(),
     category: product.category,
-    material: product.material,
+    material: (product.material ?? "").trim(),
     price: Number(product.price),
     sale_price: product.is_on_sale
       ? Number(product.sale_price)
